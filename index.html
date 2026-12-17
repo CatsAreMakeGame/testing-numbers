@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wave Scaling Calculator</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#0b111b;color:#e9f1fb;--accent:#78f0ce;--line:#29394d}
+*{box-sizing:border-box}main{width:min(1040px,calc(100% - 24px));margin:clamp(28px,8vw,90px) auto}
+h1{font-size:clamp(2.25rem,6vw,4.5rem);line-height:1;margin:0;letter-spacing:-.06em}
+.formula{font:1.15rem ui-monospace,monospace;color:var(--accent);margin:22px 0 32px}
+.layout{display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,2fr);gap:18px;align-items:start}
+section,form{background:#131e2d;border:1px solid var(--line);border-radius:16px;padding:22px}
+h2{font-size:1.15rem;margin:0 0 16px}label{display:block;margin-top:14px}
+input[type=number]{display:block;width:100%;margin-top:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#0b1523;color:inherit;font:inherit}
+input[type=checkbox]{accent-color:var(--accent);margin:0 8px 0 0}small,#status{color:#aebfd3}small{display:block;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:10px 7px;text-align:right;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}th{color:var(--accent);font-size:.85rem}td{overflow-wrap:anywhere}
+@media(max-width:650px){.layout{grid-template-columns:1fr}section,form{padding:16px}}
+</style>
+<main>
+<h1>Wave Scaling Calculator</h1>
+<p class="formula">N = Base × e<sup>k × wave</sup></p>
+<div class="layout">
+<form aria-labelledby="settings-title">
+<h2 id="settings-title">Wave settings</h2>
+<label>Base mob count <input id="base" type="number" min="0" step="any" value="10" required></label>
+<label>Growth rate (k) <input id="rate" type="number" step="any" value="0.03" required></label>
+<label>Show multiples of <input id="interval" type="number" min="1" step="1" value="5" required></label>
+<label>Maximum wave <input id="maximum" type="number" min="1" step="1" value="100" required></label>
+<label><input id="first" type="checkbox" checked> Include wave 1</label>
+<label><input id="last" type="checkbox" checked> Include maximum wave</label>
+<small>Endpoint toggles add extra rows. Waves that match the interval always appear.</small>
+</form>
+<section aria-labelledby="results-title">
+<h2 id="results-title">Mob counts by wave</h2>
+<p id="status" role="status"></p>
+<table><thead><tr><th scope="col">Wave</th><th scope="col">Calculated</th><th scope="col">Rounded mobs</th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+</div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const form = document.querySelector('form');
+const rows = byId('rows');
+const status = byId('status');
+const decimal = new Intl.NumberFormat('en', {maximumFractionDigits: 3});
+const integer = new Intl.NumberFormat('en', {maximumFractionDigits: 0});
+
+function waveList(interval, maximum, first, last) {
+  const waves = new Set();
+  if (first) waves.add(1);
+  for (let wave = interval; wave <= maximum; wave += interval) waves.add(wave);
+  if (last) waves.add(maximum);
+  return [...waves];
+}
+
+function formatCount(logCount, rounded) {
+  if (rounded && logCount < Math.log(0.5)) return '0';
+  if (logCount === -Infinity) return '0';
+  if (!Number.isFinite(logCount)) return 'Out of range';
+  const exponent = Math.floor(logCount / Math.LN10);
+  if (exponent >= 12 || exponent < -3) {
+    const mantissa = Math.exp(logCount - exponent * Math.LN10);
+    return mantissa.toFixed(3) + 'e' + exponent;
+  }
+  const count = Math.exp(logCount);
+  return rounded ? integer.format(count) : decimal.format(count);
+}
+
+function render() {
+  rows.replaceChildren();
+  const base = byId('base').valueAsNumber;
+  const rate = byId('rate').valueAsNumber;
+  const interval = byId('interval').valueAsNumber;
+  const maximum = byId('maximum').valueAsNumber;
+  if (!form.checkValidity() || !Number.isSafeInteger(interval) || !Number.isSafeInteger(maximum)) {
+    status.textContent = 'Enter valid numbers. Interval and maximum wave must be positive whole numbers.';
+    return;
+  }
+  if (Math.floor(maximum / interval) > 10000) {
+    status.textContent = 'Increase the interval to show 10,000 multiples or fewer.';
+    return;
+  }
+  const waves = waveList(interval, maximum, byId('first').checked, byId('last').checked);
+  status.textContent = waves.length ? integer.format(waves.length) + (waves.length === 1 ? ' wave' : ' waves') : 'No waves match these settings.';
+  const fragment = document.createDocumentFragment();
+  for (const wave of waves) {
+    const logCount = base === 0 ? -Infinity : Math.log(base) + rate * wave;
+    const row = document.createElement('tr');
+    for (const value of [integer.format(wave), formatCount(logCount, false), formatCount(logCount, true)]) {
+      row.insertCell().textContent = value;
+    }
+    fragment.append(row);
+  }
+  rows.append(fragment);
+}
+form.addEventListener('input', render);
+form.addEventListener('submit', event => event.preventDefault());
+render();
+</script>
+</html>
